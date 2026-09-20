@@ -1,129 +1,311 @@
 # ForgeBoard
 
-Multi-tenant project management platform with GitHub integration and real-time collaboration.
+ForgeBoard is a collaborative project management platform for organizing
+workspaces, projects, issues, and team activity in one place.
+
+It provides Kanban-based issue tracking, project and workspace management,
+role-based access control, comments, labels, activity history, real-time
+collaboration, and GitHub integration.
 
 ## Features
 
-- **Authentication** — Secure session management with Redis-backed httpOnly cookies
-- **Workspaces** — Multi-tenant organizations with strict RBAC (OWNER, ADMIN, MEMBER, VIEWER)
-- **Projects** — Scoped project boards within workspaces with implicit and explicit role inheritance
-- **Kanban Board** — Issue tracking with float-based ordering (LexoRank-lite) for drag-and-drop reordering
-- **Labels** — Project-scoped labels with cascading deletion
-- **Comments** — Discussion threads on issues with author-only editing and admin moderation
-- **Mentions & Notifications** — In-comment `@email` mentions with paginated in-app notifications
-- **Milestones** — Iteration planning with issue tracking and progress calculation
-- **GitHub Integration** — OAuth-based repository linking, pull request tracking, webhook sync
-- **Real-Time Collaboration** — Socket.IO powered live updates across all project views
-- **Search & Filtering** — Server-side issue search, filtering by status/priority/label/milestone, cursor pagination
-- **Team Administration** — Workspace member management, role promotion/demotion, sole-owner protection
-
-## Quick Start
-
-### Prerequisites
-
-- **Node.js** v20+ and **npm** v10+
-- **Docker** & **Docker Compose** (for PostgreSQL and Redis)
-
-### Setup
-
-```bash
-# Clone and install
-git clone https://github.com/raghavkhetarpal/ForgeBoard.git
-cd ForgeBoard
-npm install
-
-# Configure environment
-cp .env.example .env
-
-# Start database and cache
-docker compose up -d
-
-# Run migrations and generate Prisma client
-npx prisma generate
-npx prisma migrate dev
-
-# Start development servers
-npm run dev
-```
-
-- **Web App**: http://localhost:3000
-- **API Server**: http://localhost:4000
-- **API Health**: http://localhost:4000/health
-
-### Docker (Full Stack)
-
-```bash
-cp .env.example .env
-docker compose -f docker-compose.prod.yml --profile migrate run --rm api-migrate
-docker compose -f docker-compose.prod.yml up --build -d
-```
-
-## Documentation
-
-- [Architecture & Engineering Decisions](docs/ARCHITECTURE.md)
-- [Deployment Guide](docs/DEPLOYMENT.md)
-
-## Scripts
-
-| Command | Description |
-|---------|-------------|
-| `npm run dev` | Start all development servers |
-| `npm run build` | Build all workspaces for production |
-| `npm run typecheck` | TypeScript type checking across all workspaces |
-| `npm run lint` | ESLint across all workspaces |
-| `npm run test` | Run unit and integration tests (Vitest) |
-| `npm run test:e2e` | Run Playwright end-to-end tests |
-| `npm run benchmark:seed` | Seed deterministic test data for performance benchmarking |
-| `npm run benchmark` | Execute local Autocannon API load benchmark suite |
-| `npm run format` | Format code with Prettier |
-
-## Engineering Highlights
-
-- **Multi-Tenant RBAC & Security**: Strict role inheritance (OWNER, ADMIN, MEMBER, VIEWER), redis-backed httpOnly cookie sessions, input validation via Zod, production security headers via Helmet, and rate limiting on sensitive auth endpoints.
-- **Database & Migration Hardening**: Multi-step writes guarded by Prisma ACID transactions, foreign keys enforced at the DB level, and optimized indexes (`issues(project_id, status)`, `activities(project_id, created_at)`).
-- **Trigram-Accelerated Issue Search**: Integrated PostgreSQL `pg_trgm` GIN indexes on issue `title` and `description` to prevent sequential table scans during wildcard search (`ILIKE`), achieving up to 94% reduction in p95 search latency under heavy concurrency.
-- **Real-Time Synchronization**: Room-scoped Socket.IO events triggered strictly post-DB transaction commit with Redis adapter fan-out for multi-instance readiness.
-- **Observability & Health Probes**: Production JSON logging with sensitive data redaction (passwords, tokens, cookies), request correlation via `X-Request-Id`, `/health/ready` readiness checks with DB/Redis ping latency, and Prometheus-compatible runtime metrics (`/health/metrics`).
-- **Webhook Hardening**: HMAC signature verification (`X-Hub-Signature-256`) and idempotency checks using GitHub delivery IDs to prevent duplicate activity records or notification triggers.
-
-## Performance Benchmarks
-
-*Note: The numbers below represent empirical measurements from local benchmark runs on developer hardware (Apple Silicon, Node.js v24, PostgreSQL 16, Redis 7).*
-
-The performance benchmark suite tests 5 core API operations under increasing Virtual User (VU) concurrency (10, 25, and 50 VUs) against a standard dataset (10 users, 2 workspaces, 4 projects, 200 issues, 200 activities).
-
-### Baseline Load Benchmark Summary
-
-Across 35,504 total benchmark requests under 10, 25, and 50 VU concurrency, the system maintained a **0.0% error rate**.
-
-| Operation | 10 VUs Throughput | 10 VUs p95 | 25 VUs Throughput | 25 VUs p95 | 50 VUs Throughput | 50 VUs p95 |
-|-----------|------------------|------------|------------------|------------|------------------|------------|
-| **Issue Listing** (Paginated) | 260.6 RPS | 58 ms | 312.3 RPS | 134 ms | 311.1 RPS | 250 ms |
-| **Issue Creation** (Transaction + Activity) | 218.0 RPS | 75 ms | 262.1 RPS | 165 ms | 277.5 RPS | 290 ms |
-| **Issue Reorder** (LexoRank update) | 260.0 RPS | 59 ms | 294.0 RPS | 148 ms | 293.4 RPS | 268 ms |
-| **Issue Search** (`pg_trgm` GIN Index) | 204.3 RPS | 84 ms | 210.2 RPS | 205 ms | 194.1 RPS | 440 ms |
-| **Comment Creation** (Authoring flow) | 215.3 RPS | 74 ms | 272.7 RPS | 158 ms | 273.7 RPS | 292 ms |
-
-### Search Optimization (pg_trgm GIN Index Impact)
-
-Before optimization, wildcard `ILIKE %q%` searches triggered costly sequential table scans, causing p95 latency to degrade significantly as concurrency scaled. Adding PostgreSQL trigram GIN indexes (`pg_trgm`) eliminated the bottleneck:
-
-| Concurrency | Unindexed p95 Latency | Optimized (`pg_trgm`) p95 | Latency Reduction | Unindexed Throughput | Optimized Throughput |
-|-------------|-----------------------|---------------------------|-------------------|----------------------|----------------------|
-| **10 VUs**  | 733 ms                | **84 ms**                 | **-88.5%**        | 17.7 RPS             | **204.3 RPS**        |
-| **25 VUs**  | 3,549 ms              | **205 ms**                | **-94.2%**        | 10.7 RPS             | **210.2 RPS**        |
-| **50 VUs**  | 6,473 ms              | **440 ms**                | **-93.2%**        | 5.8 RPS              | **194.1 RPS**        |
+- Workspace and project management
+- Role-based access control for workspaces and projects
+- Kanban board for issue tracking
+- Issue priorities, labels, comments, and status transitions
+- Project activity history
+- Real-time updates across connected clients
+- Workspace member management
+- GitHub repository integration
+- Search and filtering
+- Session-based authentication
+- Health and readiness endpoints
+- Production deployment with automated CI
 
 ## Tech Stack
 
-| Layer | Technology |
-|-------|-----------|
-| Frontend | Next.js (App Router) + TypeScript |
-| Backend | Express + TypeScript |
-| Database | PostgreSQL (Prisma ORM + `pg_trgm` GIN indexing) |
-| Cache / RT | Redis (ioredis) |
-| Real-Time | Socket.IO |
-| Auth | Server-side sessions (Redis + signed httpOnly cookies) |
-| Monorepo | npm workspaces |
-| Testing | Vitest (unit/integration) + Playwright (E2E) |
-| CI/CD | GitHub Actions |
+### Frontend
+
+- Next.js
+- React
+- TypeScript
+- Tailwind CSS
+
+### Backend
+
+- Node.js
+- Express
+- TypeScript
+- Prisma
+- Zod
+
+### Data & Infrastructure
+
+- PostgreSQL
+- Redis
+- Socket.IO
+- Docker
+- GitHub Actions
+
+### Deployment
+
+- Vercel — frontend
+- Render — API
+- Supabase — PostgreSQL
+- Upstash — Redis
+
+## Architecture
+
+ForgeBoard uses a monorepo structure with a separate web application,
+API, shared types, validation schemas, and configuration packages.
+
+```text
+forgeboard/
+├── apps/
+│   ├── web/          # Next.js frontend
+│   └── api/          # Express API
+│
+├── packages/
+│   ├── types/        # Shared TypeScript types
+│   ├── validation/   # Shared Zod schemas
+│   └── config/       # Shared configuration
+│
+└── ...
+```
+
+The backend follows a layered structure:
+
+```text
+HTTP Request
+     │
+     ▼
+Controller
+     │
+     ▼
+Middleware
+     │
+     ▼
+Service
+     │
+     ▼
+Repository
+     │
+     ▼
+PostgreSQL
+```
+
+Controllers handle HTTP concerns, services contain application logic and
+authorization, and repositories are responsible for database access.
+
+PostgreSQL is the source of truth for persistent application data. Redis is
+used for session storage, rate limiting, and real-time coordination.
+
+## Real-time Collaboration
+
+ForgeBoard uses Socket.IO for real-time project updates.
+
+Each project has its own Socket.IO room. Clients join a project room only
+after the server verifies that the user has access to that project.
+
+A typical mutation follows this flow:
+
+```text
+Client
+  │
+  │ REST request
+  ▼
+Express API
+  │
+  │ authorization + validation
+  ▼
+Service
+  │
+  │ transaction
+  ▼
+PostgreSQL
+  │
+  │ successful commit
+  ▼
+Socket.IO
+  │
+  ▼
+Project room
+  │
+  ├── Client A
+  └── Client B
+```
+
+The database remains authoritative. Real-time events are used to keep
+connected clients synchronized rather than acting as the primary source
+of application state.
+
+## Authentication & Authorization
+
+Authentication uses server-side sessions stored in Redis and signed
+HTTP-only cookies.
+
+The API performs authorization on the server for every workspace- and
+project-scoped mutation. Client-side route guards are used for navigation,
+but they are not treated as a security boundary.
+
+Workspace roles and project membership determine which resources a user
+can access and modify.
+
+## GitHub Integration
+
+ForgeBoard supports connecting a GitHub account and associating repositories
+with projects.
+
+The integration uses GitHub OAuth for account authorization and webhooks for
+receiving repository events.
+
+GitHub credentials are kept server-side and are not exposed to the client.
+
+## Performance
+
+The API was benchmarked against a standard development dataset covering
+issue listing, issue creation, issue movement, activity retrieval, and
+project search.
+
+Search initially became the main bottleneck because of wildcard `ILIKE`
+queries. PostgreSQL trigram support and GIN indexes were added for the
+searchable issue fields.
+
+After the optimization, the search endpoint reached:
+
+| Virtual Users | RPS | p50 | p95 | p99 |
+|---:|---:|---:|---:|---:|
+| 10 | 204.3 | 47 ms | 84 ms | 92 ms |
+| 25 | 210.2 | 116 ms | 205 ms | 231 ms |
+| 50 | 194.1 | 269 ms | 440 ms | 453 ms |
+
+No request errors were recorded during these benchmark runs.
+
+## Testing
+
+The repository includes unit, integration, and end-to-end tests.
+
+```bash
+# Run the complete test suite
+npm test
+
+# Typecheck
+npm run typecheck
+
+# Lint
+npm run lint
+
+# Build the API
+npm run build --workspace=@forgeboard/api
+
+# Build the web application
+npm run build --workspace=@forgeboard/web
+```
+
+Production behavior was also verified using independent browser sessions,
+including authentication persistence, workspace isolation, issue mutations,
+and real-time synchronization.
+
+## Local Development
+
+### Prerequisites
+
+- Node.js
+- npm
+- PostgreSQL
+- Redis
+
+### Installation
+
+Clone the repository and install dependencies:
+
+```bash
+git clone https://github.com/raghavkhetarpal/ForgeBoard.git
+cd ForgeBoard
+npm install
+```
+
+Configure the environment variables required by the API and web application.
+
+Example environment files are provided in the respective application
+directories.
+
+Generate the Prisma client and apply database migrations:
+
+```bash
+npx prisma generate
+npx prisma migrate dev
+```
+
+Start the development applications:
+
+```bash
+npm run dev
+```
+
+The exact scripts and environment variables can be found in the package
+and environment configuration files.
+
+## Production
+
+The production deployment is split across the following services:
+
+```text
+                 ┌─────────────────┐
+                 │     Vercel      │
+                 │   Next.js Web   │
+                 └────────┬────────┘
+                          │
+                          │ HTTPS
+                          ▼
+                 ┌─────────────────┐
+                 │     Render      │
+                 │  Express API    │
+                 └───────┬─┬───────┘
+                         │ │
+              ┌──────────┘ └──────────┐
+              ▼                       ▼
+       ┌─────────────┐         ┌─────────────┐
+       │  Supabase   │         │   Upstash   │
+       │ PostgreSQL  │         │    Redis    │
+       └─────────────┘         └─────────────┘
+```
+
+The API exposes health endpoints for deployment and infrastructure checks:
+
+```text
+GET /health
+GET /health/ready
+GET /health/metrics
+```
+
+The readiness endpoint verifies connectivity to the primary database and
+Redis before reporting the service as ready.
+
+## Repository Structure
+
+```text
+apps/
+  api/
+    src/
+      infrastructure/
+      middleware/
+      modules/
+      routes/
+  web/
+    src/
+      components/
+      hooks/
+      lib/
+      modules/
+
+packages/
+  config/
+  types/
+  validation/
+```
+
+## License
+
+This project is currently intended for personal, educational, and portfolio
+use.
