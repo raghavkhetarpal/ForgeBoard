@@ -50,3 +50,7 @@ blob-report/
 # Benchmark transient artifacts (meta contains generated session cookies)
 benchmark-meta.json
 benchmark-results.json
+
+# Local-only documentation (kept locally, hidden from GitHub)
+docs/
+/ARCHITECTURE.md

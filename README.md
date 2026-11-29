@@ -4,7 +4,7 @@
 
 ForgeBoard is a full-stack, multi-tenant project management and issue-tracking platform combining workspace isolation, server-side role-based access control (RBAC), Kanban workflows, PostgreSQL trigram search, GitHub OAuth and webhook integration, and real-time WebSocket synchronization via Socket.IO and Redis.
 
-[Live App](https://forge-board-web.vercel.app) · [Repository](https://github.com/raghavkhetarpal/ForgeBoard) · [Architecture](docs/ARCHITECTURE.md) · [Deployment Guide](docs/DEPLOYMENT.md)
+[Live App](https://forge-board-web.vercel.app) · [Repository](https://github.com/raghavkhetarpal/ForgeBoard) · [Screenshots](#screenshots--product-walkthrough) · [Architecture](#architecture)
 
 <p align="center">
   <img src="forgeboard-demo/screenshots/06-kanban/issue-kanban-board.png" width="100%" alt="ForgeBoard Kanban board showing populated UPI Payment Gateway Modernization project" />
@@ -240,7 +240,6 @@ npx prisma migrate deploy
 npm run dev
 ```
 
-For detailed deployment and environment configuration, see [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md).
 
 ---
 
@@ -271,7 +270,6 @@ ForgeBoard/
 ├── prisma/                         # Canonical schema (16 models, 7 enums) and SQL migrations
 ├── scripts/                        # Benchmark seeding and Autocannon load test scripts
 ├── tests/                          # Foundation integration test and Playwright E2E specs
-├── docs/                           # Architecture, Deployment, and Engineering Handbook
 └── forgeboard-demo/screenshots/    # Curated 24-screenshot visual showcase
 ```
 
@@ -292,13 +290,6 @@ npm run test:e2e
 npm run typecheck
 npm run lint
 ```
-
----
-
-## Documentation
-
-- [Architecture Overview](docs/ARCHITECTURE.md) — Core architectural decisions, Redis usage, and non-goals
-- [Deployment Guide](docs/DEPLOYMENT.md) — Production setup for Vercel, Render, Supabase, and Upstash
 
 ---
 
