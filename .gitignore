@@ -54,3 +54,6 @@ benchmark-results.json
 # Local-only documentation (kept locally, hidden from GitHub)
 docs/
 /ARCHITECTURE.md
+/forgeboard-demo/README.md
+/forgeboard-demo/reports/
+/forgeboard-demo/screenshots/01-authentication/
