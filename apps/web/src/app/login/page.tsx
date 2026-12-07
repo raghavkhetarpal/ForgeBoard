@@ -84,6 +84,26 @@ export default function LoginPage() {
         <div className="mt-6 text-center text-sm text-foreground/70">
           Don't have an account? <Link href="/register" className="text-primary hover:underline">Sign up</Link>
         </div>
+
+        <div className="mt-6 rounded-lg border border-border bg-muted/40 p-3.5 text-xs text-foreground/80">
+          <div className="flex items-center justify-between gap-2 mb-2">
+            <span className="font-semibold text-foreground">Recruiter / Demo Account</span>
+            <button
+              type="button"
+              onClick={() => {
+                setEmail('aarav.mehta@asterdigital.example.com');
+                setPassword('AsterDemo@2026');
+              }}
+              className="rounded bg-primary/10 px-2 py-1 font-medium text-primary hover:bg-primary/20 transition-colors"
+            >
+              Fill credentials
+            </button>
+          </div>
+          <div className="space-y-1 font-mono text-[11px]">
+            <div><span className="text-foreground/60">Email:</span> aarav.mehta@asterdigital.example.com</div>
+            <div><span className="text-foreground/60">Password:</span> AsterDemo@2026</div>
+          </div>
+        </div>
       </AuthCard>
     </main>
   );
